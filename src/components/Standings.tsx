@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import TeamHistory from './TeamHistory'
 import { fetchStanding, fetchTeamPoules, pouleLabel, prettyTeam, type Poule, type StandingRow } from '../lib/sportlink'
 
 // Competitiestand, live opgehaald bij Sportlink zodra de pagina opent.
@@ -7,6 +8,8 @@ export default function Standings() {
   const [poules, setPoules] = useState<Poule[]>([])
   const [active, setActive] = useState<number | null>(null)
   const [rows, setRows] = useState<StandingRow[]>([])
+  // Aangeklikt team: toont zijn speelhistorie in een venster
+  const [selected, setSelected] = useState<StandingRow | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -30,6 +33,7 @@ export default function Standings() {
   useEffect(() => {
     if (active === null) return
     let cancelled = false
+    setSelected(null) // ander tabblad (competitie/beker): venster sluiten
     setLoading(true)
     setError(null)
     fetchStanding(active)
@@ -79,13 +83,18 @@ export default function Standings() {
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.positie + r.teamnaam} className={r.eigenteam === 'true' ? 'is-own' : ''}>
+                <tr
+                  key={r.positie + r.teamnaam}
+                  className={`clickable ${r.eigenteam === 'true' ? 'is-own' : ''}`}
+                  onClick={() => setSelected(r)}
+                >
                   <td className="num">{r.positie}</td>
                   <td>
-                    <span className="team-cell">
+                    {/* knop voor toetsenbord/schermlezer; de hele rij is ook aanklikbaar */}
+                    <button type="button" className="team-cell team-link" onClick={() => setSelected(r)}>
                       {r.clublogo && <img src={r.clublogo} alt="" className="club-logo" loading="lazy" />}
                       {prettyTeam(r.teamnaam)}
-                    </span>
+                    </button>
                   </td>
                   <td className="num">{r.gespeeldewedstrijden}</td>
                   <td className="num hide-sm">{r.gewonnen}</td>
@@ -99,7 +108,17 @@ export default function Standings() {
           </table>
         </div>
       )}
-      <p className="muted small">Live uit Sportlink (zelfde bron als voetbal.nl). G = gespeeld, P = punten.</p>
+      <p className="muted small">
+        Live uit Sportlink (zelfde bron als voetbal.nl). G = gespeeld, P = punten. Tik op een team voor zijn uitslagen.
+      </p>
+      {selected && active !== null && (
+        <TeamHistory
+          poulecode={active}
+          team={selected.teamnaam}
+          logo={selected.clublogo}
+          onClose={() => setSelected(null)}
+        />
+      )}
     </div>
   )
 }
