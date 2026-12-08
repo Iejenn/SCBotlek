@@ -1,13 +1,14 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
-import { supabase } from '../lib/supabase'
+import { reasonText, rpc, supabase } from '../lib/supabase'
 import { formatDay, formatTime } from '../lib/format'
 import { seasonLabel, seasonOf, teamNameBySeason } from '../lib/season'
 import { signupOpensAt, useTeamSettings } from '../lib/teamSettings'
 import { isStaff, isTeam, type Attendance, type TeamEvent } from '../lib/types'
 import AttendanceButtons from '../components/AttendanceButtons'
 import { EventTitle, Score } from '../components/EventBits'
+import SwipeToDelete from '../components/SwipeToDelete'
 
 type Tab = 'aankomend' | 'gespeeld'
 
@@ -20,6 +21,18 @@ export default function AgendaPage() {
 
   const team = isTeam(profile?.role)
   const teamNames = teamNameBySeason(events)
+  const staff = isStaff(profile?.role)
+  const [removeError, setRemoveError] = useState<string | null>(null)
+
+  // Activiteit verwijderen (na bevestiging); de database checkt of je staf bent
+  async function removeEvent(ev: TeamEvent) {
+    const what = ev.kind === 'training' ? 'Training' : `Wedstrijd tegen ${ev.opponent}`
+    if (!confirm(`${what} van ${formatDay(ev.starts_at)} ${formatTime(ev.starts_at)} verwijderen?`)) return
+    setRemoveError(null)
+    const res = await rpc('delete_event', { p_id: ev.id })
+    if (!res.ok) return setRemoveError(reasonText(res.reason))
+    setEvents((prev) => prev.filter((e) => e.id !== ev.id))
+  }
   const { maxMatchPlayers: maxPlayers, signupOpenDays } = useTeamSettings()
   const myPlayerId = profile?.player_id ?? null
 
@@ -96,6 +109,11 @@ export default function AgendaPage() {
       ) : events.length === 0 ? (
         <p className="muted">Nog niets gepland.</p>
       ) : (
+        <>
+        {staff && tab === 'aankomend' && (
+          <p className="muted small swipe-hint">Tip: veeg een training naar links om hem te verwijderen.</p>
+        )}
+        {removeError && <p className="error">{removeError}</p>}
         <ul className="event-list">
           {events.map((ev, i) => {
             // Kopje boven de eerste activiteit van elk seizoen
@@ -120,6 +138,8 @@ export default function AgendaPage() {
                 </li>
               )}
               <li>
+                {/* Staf kan trainingen en zelf toegevoegde wedstrijden wegvegen (Sportlink-wedstrijden komen terug) */}
+                <MaybeSwipe enabled={staff && ev.source !== 'voetbalnl'} onDelete={() => void removeEvent(ev)}>
                 <Link to={`/activiteit/${ev.id}`} className={`event-card kind-${ev.kind} status-${ev.status}`}>
                   <div className="event-date">
                     <span>{formatDay(ev.starts_at)}</span>
@@ -159,12 +179,19 @@ export default function AgendaPage() {
                   </div>
                   {ev.score_us !== null && ev.score_them !== null && <Score ev={ev} />}
                 </Link>
+                </MaybeSwipe>
               </li>
               </Fragment>
             )
           })}
         </ul>
+        </>
       )}
     </div>
   )
+}
+
+// Alleen veegbaar maken als het mag; anders gewoon de kaart
+function MaybeSwipe({ enabled, onDelete, children }: { enabled: boolean; onDelete: () => void; children: ReactNode }) {
+  return enabled ? <SwipeToDelete onDelete={onDelete}>{children}</SwipeToDelete> : <>{children}</>
 }
