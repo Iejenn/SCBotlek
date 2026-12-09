@@ -9,10 +9,13 @@ import { isStaff, isTeam, type Attendance, type TeamEvent } from '../lib/types'
 import AttendanceButtons from '../components/AttendanceButtons'
 import { EventTitle, Score } from '../components/EventBits'
 import SwipeToDelete from '../components/SwipeToDelete'
+import { useResumeKey } from '../lib/useResume'
 
 type Tab = 'aankomend' | 'gespeeld'
 
 export default function AgendaPage() {
+  // Terug in de app na even weg? Dan opnieuw ophalen (verse uitslagen, aanmeldingen)
+  const resumeKey = useResumeKey()
   const { profile } = useAuth()
   const [tab, setTab] = useState<Tab>('aankomend')
   const [events, setEvents] = useState<TeamEvent[]>([])
@@ -68,7 +71,7 @@ export default function AgendaPage() {
     return () => {
       cancelled = true
     }
-  }, [tab, team])
+  }, [tab, team, resumeKey])
 
   // Na aan-/afmelden opnieuw ophalen: door de wachtlijst kunnen ook anderen verschoven zijn
   async function refreshEvent(eventId: string) {

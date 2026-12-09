@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import TeamHistory from './TeamHistory'
+import { useResumeKey } from '../lib/useResume'
 import { fetchStanding, fetchTeamPoules, pouleLabel, prettyTeam, type Poule, type StandingRow } from '../lib/sportlink'
 
 // Competitiestand, live opgehaald bij Sportlink zodra de pagina opent.
 // Zo actueel als voetbal.nl: bijgewerkt zodra de uitslag in Sportlink staat.
 export default function Standings() {
+  const resumeKey = useResumeKey() // terug in de app: stand opnieuw ophalen
   const [poules, setPoules] = useState<Poule[]>([])
   const [active, setActive] = useState<number | null>(null)
   const [rows, setRows] = useState<StandingRow[]>([])
@@ -43,7 +45,7 @@ export default function Standings() {
     return () => {
       cancelled = true
     }
-  }, [active])
+  }, [active, resumeKey])
 
   return (
     <div className="card">

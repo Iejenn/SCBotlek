@@ -12,10 +12,13 @@ import { EventTitle, Score } from '../components/EventBits'
 import MatchStatsEditor from '../components/MatchStatsEditor'
 import { signupOpensAt, useTeamSettings } from '../lib/teamSettings'
 import PlayerName from '../components/PlayerName'
+import { useResumeKey } from '../lib/useResume'
 
 const COMPETITION_LABEL = { competitie: 'Competitie', beker: 'Beker', oefen: 'Oefenwedstrijd' } as const
 
 export default function EventPage() {
+  // Terug in de app na even weg? Dan opnieuw ophalen (verse uitslagen, aanmeldingen)
+  const resumeKey = useResumeKey()
   const { id } = useParams()
   const navigate = useNavigate()
   const { profile } = useAuth()
@@ -56,7 +59,7 @@ export default function EventPage() {
     return () => {
       cancelled = true
     }
-  }, [id, team])
+  }, [id, team, resumeKey])
 
   const { maxMatchPlayers: maxPlayers, signupOpenDays } = useTeamSettings()
 

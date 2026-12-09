@@ -370,3 +370,4 @@ label.check-row { flex-direction: row; align-items: center; gap: 10px; }
 .swipe-content { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .swipe-animate { transition: transform 0.2s ease-out; }
 .swipe-hint { margin: 0 0 8px; }
+.save-status { margin: 8px 0 0; font-size: 0.9rem; }

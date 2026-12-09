@@ -6,6 +6,7 @@ import { seasonLabel, seasonOf, seasonRange, teamNameBySeason } from '../lib/sea
 import Standings from '../components/Standings'
 import { isTeam, type Attendance, type MatchStat, type Player, type TeamEvent } from '../lib/types'
 import PlayerName from '../components/PlayerName'
+import { useResumeKey } from '../lib/useResume'
 
 type CompFilter = 'alles' | 'competitie' | 'beker'
 type SortKey = 'goals' | 'assists' | 'ga' | 'yellow' | 'red'
@@ -23,6 +24,8 @@ type PlayerRow = {
 // Statistieken per seizoen: teamresultaten, topscorers en aanwezigheid.
 // Alles wordt hier in de browser opgeteld; het gaat om een paar honderd rijen per seizoen.
 export default function StatsPage() {
+  // Terug in de app na even weg? Dan opnieuw ophalen (verse uitslagen, aanmeldingen)
+  const resumeKey = useResumeKey()
   const { profile } = useAuth()
   const team = isTeam(profile?.role)
 
@@ -91,7 +94,7 @@ export default function StatsPage() {
     return () => {
       cancelled = true
     }
-  }, [season, team])
+  }, [season, team, resumeKey])
 
   const now = new Date()
   const matches = events.filter((e) => e.kind === 'wedstrijd' && (comp === 'alles' || e.competition === comp))

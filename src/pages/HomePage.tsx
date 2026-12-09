@@ -4,11 +4,14 @@ import { supabase } from '../lib/supabase'
 import { formatDay, formatTime } from '../lib/format'
 import type { TeamEvent } from '../lib/types'
 import { EventTitle, Score } from '../components/EventBits'
+import { useResumeKey } from '../lib/useResume'
 
 // Startpagina voor bezoekers zonder account: volgende wedstrijd, laatste uitslag,
 // knoppen naar agenda en statistieken, en klein "inloggen voor spelers".
 // Ingelogde gebruikers zien op "/" gewoon de agenda.
 export default function HomePage() {
+  // Terug in de app na even weg? Dan opnieuw ophalen (verse uitslagen, aanmeldingen)
+  const resumeKey = useResumeKey()
   const [next, setNext] = useState<TeamEvent | null>(null)
   const [last, setLast] = useState<TeamEvent | null>(null)
 
@@ -36,7 +39,7 @@ export default function HomePage() {
       setNext((n.data as TeamEvent | null) ?? null)
       setLast((l.data as TeamEvent | null) ?? null)
     })
-  }, [])
+  }, [resumeKey])
 
   return (
     <div className="home">

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { reasonText, rpc } from '../lib/supabase'
 import type { MatchStat, Player } from '../lib/types'
 import PlayerName from './PlayerName'
@@ -18,22 +18,45 @@ type Props = {
 }
 
 // Invoerscherm voor aanvoerders: doelpunten, assists en kaarten per speler.
-// Slaat alles in één keer op via de save_match_stats RPC.
+// Slaat AUTOMATISCH op (kort na de laatste wijziging, en bij weggaan van de pagina)
+// via de save_match_stats RPC. Eerder moest je op een knop drukken; dat werd vergeten.
 export default function MatchStatsEditor({ eventId, players, presentIds, waitlistIds, stats, scoreUs, onSaved, onAttendanceChanged }: Props) {
   const [rows, setRows] = useState<Record<string, Row>>(() =>
     Object.fromEntries(stats.map((s) => [s.player_id, { ...s }])),
   )
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
+  // idle = niets veranderd, pending = wacht even, saving = bezig, saved = gelukt
+  const [status, setStatus] = useState<'idle' | 'pending' | 'saving' | 'saved'>('idle')
   const [error, setError] = useState<string | null>(null)
+  const dirty = useRef(false) // nog niet opgeslagen wijzigingen?
+  const rowsRef = useRef(rows) // laatste stand, voor opslaan bij weggaan
   // Spelers die de aanvoerder hier handmatig heeft toegevoegd (speelden mee zonder aanmelding)
   const [added, setAdded] = useState<Set<string>>(new Set())
 
   const get = (id: string) => rows[id] ?? EMPTY
   const update = (id: string, patch: Partial<Row>) => {
-    setMessage(null)
+    dirty.current = true
+    setStatus('pending')
     setRows((prev) => ({ ...prev, [id]: { ...get(id), ...patch } }))
   }
+  rowsRef.current = rows
+
+  // Automatisch opslaan, 0,8 s na de laatste wijziging
+  useEffect(() => {
+    if (!dirty.current) return
+    const t = window.setTimeout(() => void save(rows), 800)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows])
+
+  // Pagina verlaten met nog niet opgeslagen wijzigingen? Dan nu meteen opslaan
+  useEffect(() => {
+    return () => {
+      if (dirty.current) {
+        const payload = Object.entries(rowsRef.current).map(([player_id, r]) => ({ player_id, ...r }))
+        void rpc('save_match_stats', { p_event_id: eventId, p_stats: payload })
+      }
+    }
+  }, [eventId])
 
   // Zichtbaar: aanwezigen + wie al iets ingevuld heeft (zodat niets "verdwijnt")
   const hasData = (id: string) => {
@@ -58,14 +81,16 @@ export default function MatchStatsEditor({ eventId, players, presentIds, waitlis
   const totalGoals = Object.values(rows).reduce((sum, r) => sum + r.goals, 0)
   const totalAssists = Object.values(rows).reduce((sum, r) => sum + r.assists, 0)
 
-  async function save() {
-    setBusy(true)
+  async function save(current: Record<string, Row>) {
+    dirty.current = false
+    setStatus('saving')
     setError(null)
-    setMessage(null)
-    const payload = Object.entries(rows).map(([player_id, r]) => ({ player_id, ...r }))
+    const payload = Object.entries(current).map(([player_id, r]) => ({ player_id, ...r }))
     const res = await rpc('save_match_stats', { p_event_id: eventId, p_stats: payload })
-    setBusy(false)
-    if (!res.ok) return setError(reasonText(res.reason))
+    if (!res.ok) {
+      setStatus('idle')
+      return setError(`Niet opgeslagen: ${reasonText(res.reason)}`)
+    }
     // Wachtlijstspeler met statistieken heeft dus meegespeeld: op aanwezig zetten
     const played = payload.filter(
       (r) => waitlistIds.has(r.player_id) && (r.goals || r.assists || r.yellow_cards || r.red_card),
@@ -74,7 +99,8 @@ export default function MatchStatsEditor({ eventId, players, presentIds, waitlis
       await rpc('set_attendance', { p_event_id: eventId, p_status: 'aanwezig', p_player_id: r.player_id })
     }
     if (played.length) onAttendanceChanged?.()
-    setMessage('Opgeslagen.')
+    // Tussendoor weer iets veranderd? Dan doet de volgende ronde dat
+    setStatus(dirty.current ? 'pending' : 'saved')
     onSaved(
       payload
         .filter((r) => r.goals || r.assists || r.yellow_cards || r.red_card)
@@ -172,11 +198,20 @@ export default function MatchStatsEditor({ eventId, players, presentIds, waitlis
           ))}
         </select>
       )}
-      {error && <p className="error">{error}</p>}
-      {message && <p className="success">{message}</p>}
-      <button className="btn btn-primary" onClick={save} disabled={busy || players.length === 0}>
-        {busy ? 'Opslaan…' : 'Statistieken opslaan'}
-      </button>
+      {error && (
+        <p className="error">
+          {error}{' '}
+          <button type="button" className="btn-link-inline" onClick={() => void save(rowsRef.current)}>
+            Opnieuw proberen
+          </button>
+        </p>
+      )}
+      <p className={`save-status ${status === 'saved' ? 'success' : 'muted'}`} aria-live="polite">
+        {status === 'pending' && 'Wijzigingen worden zo opgeslagen…'}
+        {status === 'saving' && 'Opslaan…'}
+        {status === 'saved' && '✓ Opgeslagen'}
+        {status === 'idle' && !error && 'Wordt automatisch opgeslagen.'}
+      </p>
     </div>
   )
 }
